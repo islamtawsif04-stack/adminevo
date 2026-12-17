@@ -35,6 +35,7 @@
 </div>
 
 <div id="admin-dashboard" class="hidden container mx-auto px-3 py-4 max-w-5xl">
+  <!-- Header Card -->
   <div class="flex justify-between items-center mb-5 bg-gray-900/90 backdrop-blur-md p-4 rounded-2xl border border-gray-800 shadow-xl">
     <div class="flex items-center gap-3">
       <div class="w-10 h-10 rounded-xl bg-pipo/20 border border-pipo/40 flex items-center justify-center text-pipo text-lg">
@@ -51,6 +52,27 @@
     <button onclick="lockAdmin()" class="bg-red-600/80 hover:bg-red-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 active:scale-95">
       <i class="fa-solid fa-power-off"></i> Lock
     </button>
+  </div>
+
+  <!-- AI Bot Live Monitor & Control Box -->
+  <div class="bg-gray-900/80 p-4 rounded-2xl border border-gray-800 shadow-xl mb-6">
+    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 mb-3 border-b border-gray-800">
+      <div>
+        <h3 class="font-black text-sm text-cyan-400 flex items-center gap-2">
+          <i class="fa-solid fa-robot"></i> AI AUTO-BOT MONITOR
+        </h3>
+        <p id="ai-live-task" class="text-xs text-gray-200 font-semibold mt-1">Current Task: Loading...</p>
+        <p id="ai-last-seen" class="text-[10px] text-gray-400 mt-0.5">Last Active: -</p>
+      </div>
+      <div class="flex gap-2 w-full sm:w-auto">
+        <button id="btn-ai-on" onclick="toggleAiBot(true)" class="flex-1 sm:flex-none bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-xs font-bold transition">AI ON</button>
+        <button id="btn-ai-off" onclick="toggleAiBot(false)" class="flex-1 sm:flex-none bg-rose-600 hover:bg-rose-500 text-white px-4 py-2 rounded-xl text-xs font-bold transition">AI OFF (Manual)</button>
+      </div>
+    </div>
+    <div>
+      <p class="text-[11px] font-bold text-gray-400 mb-2">Recent AI Activity Logs:</p>
+      <div id="ai-log-list" class="space-y-1.5 max-h-36 overflow-y-auto pr-1 text-xs font-mono"></div>
+    </div>
   </div>
 
   <!-- Control Grid -->
@@ -149,12 +171,45 @@ function lockAdmin() {
   document.getElementById('admin-pass-input').value = "";
 }
 
+function toggleAiBot(enabled) {
+  db.ref('settings/aiBot/enabled').set(enabled).then(() => {
+    alert(enabled ? "AI Auto-Bot চালু (ON) করা হয়েছে!" : "AI Auto-Bot বন্ধ (OFF) করা হয়েছে — এখন Manual মোড চালু।");
+  });
+}
+
 function initAdminDataListener() {
   db.ref('/').on('value', (snap) => {
     const data = snap.val() || {};
     const isOnline = data.settings?.isOnline !== false;
     document.getElementById('server-status-dot').className = isOnline ? "w-2 h-2 rounded-full bg-green-500 animate-pulse" : "w-2 h-2 rounded-full bg-red-500";
     document.getElementById('server-status-label').innerText = isOnline ? "System Active (ONLINE)" : "System Offline (OFFLINE)";
+
+    // AI Bot Status & Logs
+    const aiBot = data.settings?.aiBot || {};
+    const aiEnabled = aiBot.enabled === true;
+    document.getElementById('btn-ai-on').className = aiEnabled
+      ? "flex-1 sm:flex-none bg-emerald-500 ring-2 ring-white text-white px-4 py-2 rounded-xl text-xs font-bold transition"
+      : "flex-1 sm:flex-none bg-emerald-700/60 hover:bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-bold transition";
+    document.getElementById('btn-ai-off').className = !aiEnabled
+      ? "flex-1 sm:flex-none bg-rose-500 ring-2 ring-white text-white px-4 py-2 rounded-xl text-xs font-bold transition"
+      : "flex-1 sm:flex-none bg-rose-700/60 hover:bg-rose-600 text-white px-4 py-2 rounded-xl text-xs font-bold transition";
+
+    document.getElementById('ai-live-task').innerHTML =
+      `Mode: <span class="${aiEnabled ? 'text-emerald-400' : 'text-rose-400'}">${aiEnabled ? 'AUTO (ON)' : 'MANUAL (OFF)'}</span> | Current Task: <span class="text-cyan-300">${aiBot.currentTask || 'Idle (Waiting)'}</span>`;
+    document.getElementById('ai-last-seen').innerText = `Last Active: ${aiBot.lastActive || 'Never'}`;
+
+    const logCont = document.getElementById('ai-log-list');
+    const logs = data.botLogs || {};
+    const logEntries = Object.values(logs).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 12);
+    logCont.innerHTML = logEntries.length === 0
+      ? `<p class="text-gray-500 italic">কোনো AI লগ নেই।</p>`
+      : logEntries.map(l => {
+          const color = l.level === 'error' ? 'text-rose-400' : l.level === 'success' ? 'text-emerald-400' : 'text-gray-300';
+          return `<div class="bg-gray-950/90 px-2.5 py-1.5 rounded-lg border border-gray-800/80 flex justify-between gap-2">
+            <span class="${color}">${l.message}</span>
+            <span class="text-[10px] text-gray-500 shrink-0">${l.time || ''}</span>
+          </div>`;
+        }).join('');
 
     if (data.settings) {
       if (data.settings.notice) document.getElementById('adm-notice').value = data.settings.notice;
